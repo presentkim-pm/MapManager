@@ -141,7 +141,10 @@ abstract class Map{
 
     /** @param $markers MapMarker[] */
     final public function setMarkers(array $markers = [], bool $sendUpdate = true) : void{
-        $this->markers = $markers;
+        $this->markers = [];
+        foreach($markers as $marker){
+            $this->markers[spl_object_id($marker)] = $marker;
+        }
         if($sendUpdate){
             $this->broadcastMarkers();
         }
