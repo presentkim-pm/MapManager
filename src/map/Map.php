@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace ref\api\mapmanager\map;
 
+use InvalidArgumentException;
 use pocketmine\color\Color;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\ClientboundMapItemDataPacket;
@@ -41,6 +42,8 @@ use function min;
 use function spl_object_id;
 
 abstract class Map{
+    public const MIN_SCALE = 0;
+    public const MAX_SCALE = 4;
 
     /** @var array<int, NetworkSession> */
     protected array $listeners = [];
@@ -48,10 +51,58 @@ abstract class Map{
     /** @var array<MapMarker> */
     protected array $markers = [];
 
-    protected function __construct(private readonly int $id){ }
+    /** 0 is 1:1 (one block per pixel), each step doubles the blocks per pixel up to 4 (1:16) */
+    protected int $scale = self::MIN_SCALE;
+
+    /** World position of the map center, which the client uses to place markers that follow the world */
+    protected BlockPosition $origin;
+
+    protected bool $locked = false;
+
+    protected function __construct(private readonly int $id){
+        $this->origin = new BlockPosition(0, 0, 0);
+    }
 
     final public function getId() : int{
         return $this->id;
+    }
+
+    final public function getScale() : int{
+        return $this->scale;
+    }
+
+    /** @throws InvalidArgumentException if the scale is out of range of 0 to 4 */
+    final public function setScale(int $scale, bool $sendUpdate = true) : void{
+        if($scale < self::MIN_SCALE || $scale > self::MAX_SCALE){
+            throw new InvalidArgumentException("Scale must be in range " . self::MIN_SCALE . " to " . self::MAX_SCALE . ", $scale given");
+        }
+        $this->scale = $scale;
+        if($sendUpdate){
+            $this->broadcastImage();
+        }
+    }
+
+    final public function getOrigin() : BlockPosition{
+        return $this->origin;
+    }
+
+    final public function setOrigin(BlockPosition $origin, bool $sendUpdate = true) : void{
+        $this->origin = $origin;
+        if($sendUpdate){
+            $this->broadcastImage();
+        }
+    }
+
+    final public function isLocked() : bool{
+        return $this->locked;
+    }
+
+    /** A locked map shows the lock icon on the client, as a map locked in a cartography table */
+    final public function setLocked(bool $locked, bool $sendUpdate = true) : void{
+        $this->locked = $locked;
+        if($sendUpdate){
+            $this->broadcastImage();
+        }
     }
 
     abstract public function getImage(NetworkSession|null $session = null) : MapImage;
@@ -123,8 +174,9 @@ abstract class Map{
     private function createPacket() : ClientboundMapItemDataPacket{
         $pk = new ClientboundMapItemDataPacket();
         $pk->mapId = $this->getId();
-        $pk->origin = new BlockPosition(0, 0, 0);
-        $pk->scale = 0; // TODO: Implement scaling
+        $pk->origin = $this->origin;
+        $pk->scale = $this->scale;
+        $pk->isLocked = $this->locked;
         return $pk;
     }
 

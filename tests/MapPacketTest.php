@@ -28,6 +28,17 @@ final class MapPacketTest extends PacketTestCase{
         self::assertSame([$session], $map->getListeners());
     }
 
+    public function testScaleIsSent() : void{
+        $map = new StaticMap(1, MapImageUtils::fromOneColor(new Color(0, 0, 0, 255), 1, 1));
+        $map->setScale(4, false);
+        $map->sendImage($this->createSession());
+
+        self::assertSame(4, $this->sentOneRoundTripped()->scale);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $map->setScale(5);
+    }
+
     public function testPartialImageUpdateKeepsOffsets() : void{
         $map = new StaticMap(5, MapImageUtils::fromOneColor(new Color(0, 0, 0, 255), 8, 8));
         $session = $this->createSession();
