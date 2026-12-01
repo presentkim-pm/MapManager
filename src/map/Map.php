@@ -59,6 +59,12 @@ abstract class Map{
 
     protected bool $locked = false;
 
+    /** Whether the map manager saves this map to disk, so it survives a restart */
+    protected bool $persistent = true;
+
+    /** Whether the map changed since it was last saved */
+    protected bool $dirty = true;
+
     protected function __construct(private readonly int $id){
         $this->origin = new BlockPosition(0, 0, 0);
     }
@@ -77,6 +83,7 @@ abstract class Map{
             throw new InvalidArgumentException("Scale must be in range " . self::MIN_SCALE . " to " . self::MAX_SCALE . ", $scale given");
         }
         $this->scale = $scale;
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastImage();
         }
@@ -88,6 +95,7 @@ abstract class Map{
 
     final public function setOrigin(BlockPosition $origin, bool $sendUpdate = true) : void{
         $this->origin = $origin;
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastImage();
         }
@@ -100,9 +108,33 @@ abstract class Map{
     /** A locked map shows the lock icon on the client, as a map locked in a cartography table */
     final public function setLocked(bool $locked, bool $sendUpdate = true) : void{
         $this->locked = $locked;
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastImage();
         }
+    }
+
+    final public function isPersistent() : bool{
+        return $this->persistent;
+    }
+
+    /** Set false for a temporary map that should not be saved to disk */
+    final public function setPersistent(bool $persistent) : void{
+        $this->persistent = $persistent;
+    }
+
+    /** @internal */
+    final public function isDirty() : bool{
+        return $this->dirty;
+    }
+
+    /** @internal */
+    final public function setDirty(bool $dirty) : void{
+        $this->dirty = $dirty;
+    }
+
+    final protected function markDirty() : void{
+        $this->dirty = true;
     }
 
     abstract public function getImage(NetworkSession|null $session = null) : MapImage;
@@ -145,6 +177,7 @@ abstract class Map{
         foreach($markers as $marker){
             $this->markers[spl_object_id($marker)] = $marker;
         }
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastMarkers();
         }
@@ -152,6 +185,7 @@ abstract class Map{
 
     final public function addMarker(MapMarker $marker, bool $sendUpdate = true) : void{
         $this->markers[spl_object_id($marker)] = $marker;
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastMarkers();
         }
@@ -159,6 +193,7 @@ abstract class Map{
 
     final public function removeMarker(MapMarker $marker, bool $sendUpdate = true) : void{
         unset($this->markers[spl_object_id($marker)]);
+        $this->markDirty();
         if($sendUpdate){
             $this->broadcastMarkers();
         }

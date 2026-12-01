@@ -44,6 +44,7 @@ class StaticMap extends Map{
 
     public function setImage(MapImage $mapImage, bool $sendUpdate = true) : void{
         $this->mapImage = $mapImage;
+        $this->markDirty();
         if($sendUpdate){
             foreach($this->listeners as $session){
                 $this->sendImage($session, $mapImage);
@@ -66,6 +67,7 @@ class StaticMap extends Map{
             }
         }
         $this->mapImage = new MapImage($pixels);
+        $this->markDirty();
         $this->broadcastImage($mapImage, $xOffset, $yOffset);
     }
 }

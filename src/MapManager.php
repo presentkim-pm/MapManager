@@ -26,6 +26,7 @@ declare(strict_types=1);
 
 namespace ref\api\mapmanager;
 
+use Closure;
 use InvalidArgumentException;
 use pocketmine\color\Color;
 use pocketmine\network\mcpe\protocol\types\MapImage;
@@ -33,6 +34,7 @@ use pocketmine\utils\SingletonTrait;
 use ref\api\mapmanager\map\Map;
 use ref\api\mapmanager\map\StaticMap;
 use ref\api\mapmanager\utils\MapImageUtils;
+use Throwable;
 
 use function random_int;
 
@@ -43,6 +45,16 @@ final class MapManager{
     private array $maps = [];
 
     private Map $fallbackMap;
+
+    private ?MapStorage $storage = null;
+
+    /**
+     * Ids of the maps that were loaded from disk and not registered again since.
+     * A plugin registering such an id replaces the loaded map without $force.
+     *
+     * @var array<int, true>
+     */
+    private array $restored = [];
 
     private function __construct(){
         $this->fallbackMap = new StaticMap(0, MapImageUtils::fromOneColor(new Color(0, 0, 0, 0), 1, 1));
@@ -58,13 +70,15 @@ final class MapManager{
     public function register(Map $map, bool $force = false) : void{
         $id = $map->getId();
         if(isset($this->maps[$id])){
-            if($force){
+            if($force || isset($this->restored[$id])){
                 $map->setListeners($this->maps[$id]->getListeners());
             }else{
                 throw new InvalidArgumentException("Map registration $id conflicts with an existing map");
             }
         }
+        unset($this->restored[$id]);
         $this->maps[$id] = $map;
+        $map->setDirty(true);
         $map->broadcastImage();
     }
 
@@ -90,8 +104,54 @@ final class MapManager{
             if($clear){
                 $this->maps[$id]->broadcastImage(MapImageUtils::fromOneColor(new Color(0, 0, 0, 0), 128, 128));
             }
-            unset($this->maps[$id]);
+            unset($this->maps[$id], $this->restored[$id]);
+            $this->storage?->delete($id);
         }
+    }
+
+    public function getStorage() : ?MapStorage{
+        return $this->storage;
+    }
+
+    /**
+     * Sets the storage that keeps maps over restarts, and registers every map saved in it.
+     * Called by the plugin on enable with the `maps` directory in its data folder.
+     *
+     * @param (Closure(string $path, Throwable $error) : void)|null $onError
+     */
+    public function setStorage(?MapStorage $storage, ?Closure $onError = null) : void{
+        $this->storage = $storage;
+        if($storage === null){
+            return;
+        }
+        foreach($storage->loadAll($onError) as $map){
+            $id = $map->getId();
+            if(!isset($this->maps[$id])){
+                $this->maps[$id] = $map;
+                $this->restored[$id] = true;
+            }
+        }
+    }
+
+    /**
+     * Saves every persistent static map that changed since it was last saved.
+     * Dynamic maps are drawn by their plugin, so they are never saved.
+     *
+     * @return int The number of saved maps
+     */
+    public function save() : int{
+        if($this->storage === null){
+            return 0;
+        }
+        $count = 0;
+        foreach($this->maps as $map){
+            if($map instanceof StaticMap && $map->isPersistent() && $map->isDirty()){
+                $this->storage->save($map);
+                $map->setDirty(false);
+                ++$count;
+            }
+        }
+        return $count;
     }
 
     /** Returns whether a specified map ID is already registered in the map manager. */

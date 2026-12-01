@@ -32,19 +32,37 @@ use pocketmine\event\player\PlayerQuitEvent;
 use pocketmine\event\server\DataPacketReceiveEvent;
 use pocketmine\network\mcpe\protocol\MapInfoRequestPacket;
 use pocketmine\plugin\PluginBase;
+use pocketmine\scheduler\ClosureTask;
 use ref\api\mapmanager\item\FilledMap;
 use ref\api\mapmanager\map\StaticMap;
 use ref\api\mapmanager\utils\MapImageUtils;
+use Throwable;
 
 final class Main extends PluginBase implements Listener{
     private MapManager $mapManager;
 
     protected function onEnable() : void{
         $this->mapManager = MapManager::getInstance();
+        $this->mapManager->setStorage(
+            new MapStorage($this->getDataFolder() . "maps"),
+            fn(string $path, Throwable $error) => $this->getLogger()->error("Could not load the map file $path: " . $error->getMessage())
+        );
 
         FilledMap::register();
 
+        // Save changed maps every 5 minutes, so a crash loses at most that much
+        $this->getScheduler()->scheduleRepeatingTask(new ClosureTask(function() : void{
+            $this->mapManager->save();
+        }), 20 * 60 * 5);
+
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
+    }
+
+    protected function onDisable() : void{
+        if(isset($this->mapManager)){
+            $this->mapManager->save();
+            $this->mapManager->setStorage(null);
+        }
     }
 
     /** @priority LOWEST */
