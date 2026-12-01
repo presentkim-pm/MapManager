@@ -30,7 +30,8 @@
   - Keeps a registry of maps by id and answers the client's `MapInfoRequestPacket` with the registered image.
   - Sends `ClientboundMapItemDataPacket` for images, partial image updates and markers (decorations).
 - **Key concepts**
-  - `MapManager` – singleton registry of maps (`register()`, `registerFrom()`, `unregister()`, `get()`, `getOrNull()`, `nextId()`).
+  - `MapManager` – singleton registry of maps (`register()`, `registerFrom()`, `unregister()`, `get()`, `getOrNull()`, `nextId()`),
+    which saves static maps to disk so they survive a restart.
   - `StaticMap` – a map with a fixed image, which can be replaced or partially updated and is pushed to its listeners.
   - `DynamicMap` – a map whose image is produced by a closure, per viewing `NetworkSession`.
   - `MapMarker` – a decoration on the map (player arrow, X, house, ...).
@@ -86,6 +87,17 @@ function giveMap(Player $player) : void{
 - `StaticMap::setImage()` / `updateImage()` and `Map::setMarkers()` / `addMarker()` push changes to every player that has
   requested the map.
 - Image offsets and sizes follow the Bedrock limit of `128x128` pixels.
+- `Map::setScale(0..4)` sets the map scale (`0` is 1:1, `4` is 1:16), `setOrigin()` the world center and `setLocked()`
+  the lock icon.
+
+### Saved maps
+
+- Static maps are saved to `plugin_data/MapManager/maps/<id>.json` when the plugin is disabled and every 5 minutes, and
+  registered again on the next start, so map items keep their image after a restart.
+- A plugin that registers the same id on every start does not need `$force`: its map replaces the loaded one.
+- Call `$map->setPersistent(false)` for a temporary map that should not be saved. `DynamicMap` is never saved, so
+  register it again on every start.
+- `MapManager::unregister()` deletes the saved file.
 
 ---
 
