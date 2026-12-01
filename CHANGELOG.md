@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0 (2026-12-01)
+
+### ✨ Features
+- Static maps survive a server restart. They are saved to `plugin_data/MapManager/maps/<id>.json` when the plugin is
+  disabled and every 5 minutes, and registered again when it is enabled, so map items in inventories keep their image.
+  - A plugin may register an id that was loaded from disk again without `$force`; its map replaces the loaded one.
+  - `Map::setPersistent(false)` keeps a temporary map off the disk. Dynamic maps are never saved.
+  - `MapManager::unregister()` deletes the saved file.
+- Map scale: `Map::setScale()` takes `0` (1:1) to `4` (1:16) and is sent to the client, which was always `0`.
+- `Map::setOrigin()` sets the world center of the map, and `Map::setLocked()` shows the lock icon.
+
+### 🐛 Fixes
+- `Map::removeMarker()` could not remove a marker that was given to `Map::setMarkers()`.
+
 ## 2.0.1 (2026-11-27)
 
 ### Changed
